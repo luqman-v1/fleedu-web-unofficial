@@ -24,21 +24,78 @@ Buka `http://localhost:3000`.
 
 ## Docker
 
-Build lokal:
+Image GHCR: `ghcr.io/luqman-v1/fleedu-web-unofficial` (`linux/amd64`). Tag yang tersedia: `latest`, `0.1.0`, `0.1`, `0`, dan `sha-<commit>`.
+
+### Pakai image GHCR
 
 ```bash
-docker build -t fleedu-web .
+docker pull ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.0
+
+docker run -d --name fleedu-web --restart unless-stopped \
+  -p 3000:3000 \
+  -v fleedu-data:/data \
+  -e FLEEDU_BASE_URL=https://api.fleedu.com \
+  ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.0
+```
+
+Buka `http://localhost:3000`. Ganti tag `0.1.0` dengan `latest` bila ingin versi terbaru.
+
+### Variabel
+
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `FLEEDU_BASE_URL` | `https://api.fleedu.com` | Base URL API Fleedu |
+| `PORT` | `3000` | Port aplikasi di dalam container |
+| `SESSION_DB_PATH` | `/data/sessions.sqlite` | Lokasi SQLite sesi |
+
+Volume `/data` menyimpan sesi. Menghapus volume `fleedu-data` akan menghapus semua sesi dan memaksa login ulang.
+
+### Docker Compose
+
+Simpan sebagai `compose.yaml`:
+
+```yaml
+services:
+  web:
+    image: ghcr.io/luqman-v1/fleedu-web-unofficial:latest
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      FLEEDU_BASE_URL: https://api.fleedu.com
+    volumes: ["fleedu-data:/data"]
+
+volumes:
+  fleedu-data:
+```
+
+Jalankan:
+
+```bash
+docker compose up -d
+docker compose logs -f web
+```
+
+Update:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+### Build lokal
+
+```bash
+docker build -t fleedu-web:local .
 docker run --rm -p 3000:3000 -v fleedu-data:/data \
-  -e FLEEDU_BASE_URL=https://api.fleedu.com fleedu-web
+  -e FLEEDU_BASE_URL=https://api.fleedu.com \
+  fleedu-web:local
 ```
 
-Image GHCR `linux/amd64` dibuat oleh workflow `.github/workflows/docker.yml` setiap tag `v*` baru:
+Workflow `.github/workflows/docker.yml` membangun dan mendorong image setiap tag `v*` baru. Tag `v0.1.0` menghasilkan `0.1.0`, `0.1`, `0`, `latest`, dan `sha-<commit>`. Menjalankan workflow manual hanya menghasilkan tag `sha-<commit>`.
 
-```bash
-docker pull ghcr.io/luqman-v1/fleedu-web-unofficial:latest
-```
+Image hanya `linux/amd64`. Untuk arm64, tambahkan runner ARM native seperti `ubuntu-24.04-arm`; jangan memakai QEMU karena build menjadi jauh lebih lambat.
 
-Session SQLite disimpan di volume `/data`.
+Untuk deployment nyata, taruh di belakang reverse proxy HTTPS dan baca [SECURITY.md](SECURITY.md).
 
 ## UI
 
