@@ -4,6 +4,7 @@ import { ApiError, submitOtp } from '$lib/server/fleedu';
 import { errorResponse } from '$lib/server/http';
 import { isRecord } from '$lib/server/json';
 import { createSession, sessionCookieSecure, setSessionCookie } from '$lib/server/session';
+import { accessMode } from '$lib/server/owner';
 import { normalizePhone } from '$lib/phone';
 
 function readOtp(value: unknown): string {
@@ -15,6 +16,12 @@ function readOtp(value: unknown): string {
 }
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
+	if (accessMode() === 'owner') {
+		return json(
+			{ error: 'Mode pemilik aktif. Gunakan halaman masuk pemilik.' },
+			{ status: 403 }
+		);
+	}
 	let body: unknown;
 	try {
 		body = await request.json();

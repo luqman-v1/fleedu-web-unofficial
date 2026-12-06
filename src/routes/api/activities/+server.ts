@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { api, type Query } from '$lib/server/fleedu';
 import { errorResponse } from '$lib/server/http';
-import { normalizeActivityPage } from '$lib/server/normalize';
+import { normalizeActivityPage, normalizeProfile } from '$lib/server/normalize';
 import { sessionFromCookies } from '$lib/server/session';
 
 function clampInt(value: string | null, min: number, max: number, fallback: number): number {
@@ -33,11 +33,25 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 		sort_by: date ? 'activity_time' : 'created_time',
 		sort_type: 'DESC'
 	};
-	if (studentId) query.student_id = studentId;
-	if (typeId) query.activity_type_id = typeId;
-	if (date) query.date = date;
 
 	try {
+		// `student_id` dari klien hanya filter, bukan keputusan otorisasi.
+		// Profil orang tua yang sudah masuk adalah otoritas atas anak mana
+		// yang boleh diakses, jadi nilainya diperiksa dulu sebelum diteruskan.
+		if (studentId) {
+			const profilePayload = await api('/parents/profile/info', {}, session);
+			const profile = normalizeProfile(profilePayload);
+			const allowed = new Set(profile.students.map((student) => student.id));
+
+			if (!allowed.has(studentId)) {
+				return json({ error: 'Anak tidak ditemukan.' }, { status: 400 });
+			}
+			query.student_id = studentId;
+		}
+
+		if (typeId) query.activity_type_id = typeId;
+		if (date) query.date = date;
+
 		const payload = await api('/parents/v2/activity/list', { query }, session);
 		return json(normalizeActivityPage(payload, page, limit));
 	} catch (error) {

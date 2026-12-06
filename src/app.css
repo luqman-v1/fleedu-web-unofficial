@@ -1090,6 +1090,39 @@ video {
 	font-size: 14px;
 }
 
+.share-list li {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 0;
+}
+
+.share-list__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.share-list__text strong {
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 600;
+}
+
+.share-list__text small {
+	color: var(--md-on-surface-variant);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.share-list__actions {
+	display: flex;
+	flex: 0 0 auto;
+	gap: 4px;
+}
+
 .account__logout {
 	align-self: flex-start;
 	color: var(--md-error);

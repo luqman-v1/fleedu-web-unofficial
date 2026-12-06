@@ -22,6 +22,43 @@ PORT=3000 bun ./build/index.js
 
 Buka `http://localhost:3000`.
 
+## Mode pemilik
+
+Untuk penggunaan pribadi, aplikasi bisa dibuka dengan satu kunci pemilik
+alih-alih login OTP orang tua. Pada mode ini semua permintaan melewati
+middleware yang memeriksa sesi pemilik, dan tautan berbagi menerbitkan sesi
+yang sama, jadi **satu login berlaku untuk local, LAN, dan tunnel**.
+
+```bash
+ACCESS_MODE=owner \
+OWNER_KEY="ganti-dengan-kunci-panjang" \
+bun ./build/index.js
+```
+
+Alurnya:
+
+1. Buka `/owner`, masukkan kunci pemilik dan nomor HP.
+2. Kode OTP dikirim ke nomor itu. Sesi owner berlaku lama, default 365 hari
+   dan digeser tiap kali dipakai.
+3. Dari halaman `/owner` buat tautan berbagi. Tautan seperti
+   `https://host/s/<token>` langsung membuka aplikasi tanpa login lagi,
+   di host mana pun selama tokennya masih berlaku.
+
+Kunci pemilik dicek dengan perbandingan waktu-tetap dan dikunci 15 menit
+setelah 8 percobaan gagal.
+
+## Variabel
+
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `ACCESS_MODE` | `otp` | `otp` untuk login orang tua biasa, `owner` untuk akses pribadi lewat kunci |
+| `OWNER_KEY` | kosong | Kunci pemilik. Wajib bila `ACCESS_MODE=owner`, minimal 16 karakter |
+| `OWNER_SESSION_DAYS` | `365` | Masa berlaku sesi owner dalam hari |
+| `OWNER_IDLE_DAYS` | `30` | Jeda idle maksimum sesi owner dalam hari |
+| `FLEEDU_BASE_URL` | `https://api.fleedu.com` | Base URL API Fleedu |
+| `PORT` | `3000` | Port aplikasi di dalam container |
+| `SESSION_DB_PATH` | `/data/sessions.sqlite` | Lokasi SQLite sesi |
+
 ## Docker
 
 Image GHCR: `ghcr.io/luqman-v1/fleedu-web-unofficial` (`linux/amd64` dan `linux/arm64`). Tag yang tersedia: `latest`, `0.1.1`, `0.1`, `0`, dan `sha-<commit>`.

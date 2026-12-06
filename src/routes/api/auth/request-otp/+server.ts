@@ -4,8 +4,15 @@ import { ApiError, requestOtp } from '$lib/server/fleedu';
 import { errorResponse } from '$lib/server/http';
 import { isRecord } from '$lib/server/json';
 import { normalizePhone } from '$lib/phone';
+import { accessMode } from '$lib/server/owner';
 
 export const POST: RequestHandler = async ({ request }) => {
+	if (accessMode() === 'owner') {
+		return json(
+			{ error: 'Mode pemilik aktif. Gunakan halaman masuk pemilik.' },
+			{ status: 403 }
+		);
+	}
 	let body: unknown;
 	try {
 		body = await request.json();
