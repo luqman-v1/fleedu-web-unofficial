@@ -47,7 +47,7 @@ Buka `http://localhost:3000`. Ganti tag `0.1.1` dengan `latest` bila ingin versi
 | `FLEEDU_BASE_URL` | `https://api.fleedu.com` | Base URL API Fleedu |
 | `PORT` | `3000` | Port aplikasi di dalam container |
 | `SESSION_DB_PATH` | `/data/sessions.sqlite` | Lokasi SQLite sesi |
-| `COOKIE_SECURE` | `auto` | Atribut `Secure` pada cookie sesi. `auto` memakai `Secure` hanya bila request lewat HTTPS |
+| `COOKIE_SECURE` | `auto` | Atribut `Secure` pada cookie sesi. `auto` memakai `Secure` hanya bila request lewat proxy HTTPS (`X-Forwarded-Proto: https`) |
 
 Volume `/data` menyimpan sesi. Menghapus volume `fleedu-data` akan menghapus semua sesi dan memaksa login ulang.
 

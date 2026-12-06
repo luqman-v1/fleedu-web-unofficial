@@ -139,19 +139,19 @@ export function destroySession(id: string | undefined) {
 /**
  * Menentukan apakah cookie sesi perlu atribut `Secure`.
  *
- * `auto` bergantung pada header proxy, bukan `request.url`, karena
- * adapter-node menyusun URL dengan skema `https` walau lalu lintas HTTP biasa.
- * Header proxy tidak ada pada koneksi HTTP langsung, dan itu justru Conditions
- * yang perlu dikenali.
+ * `auto` hanya mempercayai header proxy, bukan `request.url`. adapter-node
+ * menyusun URL dengan skema `https` sebagai bawaan sehingga `request.url`
+ * selalu `https` walau lalu lintas HTTP biasa, dan itu membuat `Secure` ikut
+ * terpasang pada koneksi HTTP langsung yang tidak punya header proxy.
  */
 export function sessionCookieSecure(request: Request): boolean {
 	if (COOKIE_SECURE === 'true') return true;
 	if (COOKIE_SECURE === 'false') return false;
 
 	const forwarded = request.headers.get('x-forwarded-proto');
-	if (forwarded) return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+	if (!forwarded) return false;
 
-	return request.url.startsWith('https:');
+	return forwarded.split(',')[0].trim().toLowerCase() === 'https';
 }
 
 export function sessionFromCookies(cookies: Cookies): Session | null {
