@@ -1,0 +1,142 @@
+import type { Cookies } from '@sveltejs/kit';
+import { Database } from 'bun:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { env } from '$env/dynamic/private';
+import type { Tokens } from './fleedu';
+
+export const SESSION_COOKIE = 'fl_sid';
+const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+const MAX_AGE_MS = MAX_AGE_SECONDS * 1000;
+const DB_PATH = env.SESSION_DB_PATH || 'data/sessions.sqlite';
+const TOUCH_INTERVAL_MS = 60_000;
+
+export type Session = {
+	id: string;
+	tokens: Tokens;
+	createdAt: number;
+	lastSeen: number;
+	/** Menyimpan token hasil rotasi refresh ke SQLite. */
+	saveTokens?: (tokens: Tokens) => void;
+};
+
+type SessionRow = {
+	id: string;
+	access_token: string;
+	refresh_token: string;
+	created_at: number;
+	last_seen: number;
+};
+
+type GlobalState = typeof globalThis & {
+	__fleeduSessionsDb?: Database;
+};
+
+const SELECT_ROW =
+	'SELECT id, access_token, refresh_token, created_at, last_seen FROM sessions WHERE id = ?';
+const UPDATE_TOKENS =
+	'UPDATE sessions SET access_token = ?, refresh_token = ?, last_seen = ? WHERE id = ?';
+const TOUCH = 'UPDATE sessions SET last_seen = ? WHERE id = ?';
+const DELETE = 'DELETE FROM sessions WHERE id = ?';
+
+function openDatabase(): Database {
+	const globalState = globalThis as GlobalState;
+	if (globalState.__fleeduSessionsDb) return globalState.__fleeduSessionsDb;
+
+	const file = resolve(DB_PATH);
+	mkdirSync(dirname(file), { recursive: true });
+
+	const db = new Database(file, { create: true });
+	db.exec('PRAGMA journal_mode = WAL;');
+	db.exec('PRAGMA busy_timeout = 5000;');
+	db.exec(`
+		CREATE TABLE IF NOT EXISTS sessions (
+			id TEXT PRIMARY KEY,
+			access_token TEXT NOT NULL,
+			refresh_token TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			last_seen INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS sessions_last_seen ON sessions(last_seen);
+	`);
+	db.query('DELETE FROM sessions WHERE last_seen < ?').run(Date.now() - MAX_AGE_MS);
+
+	globalState.__fleeduSessionsDb = db;
+	return db;
+}
+
+function rowToSession(db: Database, row: SessionRow): Session {
+	const session: Session = {
+		id: row.id,
+		tokens: { access: row.access_token, refresh: row.refresh_token },
+		createdAt: row.created_at,
+		lastSeen: row.last_seen
+	};
+	session.saveTokens = (tokens) => {
+		db.query(UPDATE_TOKENS).run(tokens.access, tokens.refresh, Date.now(), row.id);
+	};
+	return session;
+}
+
+export function createSession(tokens: Tokens): Session {
+	const db = openDatabase();
+	const now = Date.now();
+	const session: Session = {
+		id: crypto.randomUUID(),
+		tokens,
+		createdAt: now,
+		lastSeen: now
+	};
+	session.saveTokens = (next) => {
+		db.query(UPDATE_TOKENS).run(next.access, next.refresh, Date.now(), session.id);
+	};
+
+	db.query('DELETE FROM sessions WHERE last_seen < ?').run(now - MAX_AGE_MS);
+	db.query(
+		'INSERT INTO sessions (id, access_token, refresh_token, created_at, last_seen) VALUES (?, ?, ?, ?, ?)'
+	).run(session.id, tokens.access, tokens.refresh, now, now);
+
+	return session;
+}
+
+export function findSession(id: string | undefined): Session | null {
+	if (!id) return null;
+	const db = openDatabase();
+
+	// bun:sqlite mengembalikan any; bentuk baris dijamin oleh skema tabel di atas.
+	const row = db.query(SELECT_ROW).get(id) as SessionRow | null;
+	if (!row) return null;
+
+	const now = Date.now();
+	if (row.last_seen < now - MAX_AGE_MS) {
+		db.query(DELETE).run(id);
+		return null;
+	}
+	if (now - row.last_seen > TOUCH_INTERVAL_MS) {
+		db.query(TOUCH).run(now, id);
+	}
+
+	return rowToSession(db, row);
+}
+
+export function destroySession(id: string | undefined) {
+	if (!id) return;
+	openDatabase().query(DELETE).run(id);
+}
+
+export function sessionFromCookies(cookies: Cookies): Session | null {
+	return findSession(cookies.get(SESSION_COOKIE));
+}
+
+export function setSessionCookie(cookies: Cookies, session: Session) {
+	cookies.set(SESSION_COOKIE, session.id, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: MAX_AGE_SECONDS
+	});
+}
+
+export function clearSessionCookie(cookies: Cookies) {
+	cookies.delete(SESSION_COOKIE, { path: '/' });
+}

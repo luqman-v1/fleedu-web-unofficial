@@ -1,0 +1,118 @@
+# Fleedu Web (tidak resmi)
+
+Versi web dari alur **login orang tua → daftar anak → feed aktivitas anak** pada aplikasi Fleedu Android `com.pahlawan.anak` v1.38.2.
+
+Dibangun dengan **SvelteKit 2 + Svelte 5**, dijalankan dengan **Bun**. Token login disimpan di server (cookie `HttpOnly`), bukan di `localStorage`, dan semua panggilan API lewat proxy server sehingga tidak terkena CORS browser.
+
+## Jalankan
+
+```bash
+bun install
+bun run dev
+```
+
+Buka `http://localhost:5173`.
+
+Produksi:
+
+```bash
+bun run build
+PORT=3000 bun ./build/index.js
+```
+
+Buka `http://localhost:3000`.
+
+## UI
+
+- **Header anak**: nama lengkap anak aktif dengan chevron untuk membuka sheet pilih anak, plus tombol cari dan avatar akun. Tidak ada bottom navigation; aksi utama ada di header.
+- **Kartu ala aplikasi Android**: badge tipe aktivitas, judul tipe, tanggal panjang (`December 04, 2026 at 18:01`), menu tiga titik untuk bagikan/salin tautan, tombol heart untuk menyimpan di perangkat, bar porsi makan, nama guru, dan `program • room`.
+- **Filter berikon**: chip `Semua`, Food, Image, Nap, dan Video dengan ikon lingkaran; chip aktif berwarna ungu penuh.
+- **Default anak**: feed awal dimuat untuk anak pertama, bukan semua anak. Pilihan `Semua anak` tetap tersedia di sheet.
+- **Infinite scroll** memakai `IntersectionObserver`; halaman berikutnya dimuat otomatis saat sentinel masuk viewport. Bila pencarian aktif, pemuatan otomatis berhenti dan tombol manual ditampilkan.
+- **Carousel media** bisa digeser dengan sentuhan (scroll-snap) maupun drag mouse di desktop. Titik navigasi tetap tersedia untuk lompat langsung.
+- **Video** memakai rasio 4:5 seperti feed Instagram: autoplay saat 60% terlihat, tap untuk pause, tombol mute, tombol kecepatan `1x`/`1.5x`/`2x`, dan progress bar yang bisa diklik atau digeser untuk seek. Audio dinyalakan saat video diputar manual; autoplay tanpa interaksi akan jatuh ke mode senyap bila browser memblokir suara.
+- **Satu video aktif**: video otomatis pause saat kartu keluar viewport, dan memulai video lain menghentikan video sebelumnya.
+- **Teks caption** memformat penanda `*teks*` dan `**teks**` menjadi tebal tanpa menampilkan tanda bintang.
+- **Pencarian** mencakup item yang sudah dimuat di browser, bukan seluruh riwayat di server.
+
+## Mode mock (tanpa OTP asli)
+
+Terminal 1:
+
+```bash
+bun run mock
+```
+
+Terminal 2:
+
+```bash
+FLEEDU_BASE_URL=http://127.0.0.1:4999 bun run dev
+```
+
+Nomor HP bebas, kode OTP `123456`. Mock menyajikan 3 aktivitas contoh dan sengaja membalas 401 pada token pertama untuk menguji alur refresh.
+
+## Alur yang diimplementasikan
+
+1. **Login nomor HP** → `POST /parents/get-otp` (`phone_number`).
+2. **Verifikasi OTP** → `POST /app/parents/submit-otp` (`phone_number`, `otp`, `device_token` kosong) → server menyimpan `access_token`/`refresh_token` di sesi.
+3. **Muat profil** → `GET /parents/profile/info` → daftar `students` (id, nama, nickname, foto).
+4. **Feed aktivitas** → `GET /parents/v2/activity/list` dengan `page`, `limit`, `sort_by`, `sort_type`, plus filter `student_id` / `activity_type_id`.
+5. **Filter jenis aktivitas** → `GET /parents/dropdown/activity/type/list`.
+6. **Refresh token otomatis** saat API membalas 401 → `POST /app/parents/refresh-token`, lalu request diulang sekali.
+7. **Logout** → `POST /app/parents/logout` + hapus sesi lokal.
+
+Endpoint yang dipakai:
+
+| Metode | Path | Keterangan |
+| --- | --- | --- |
+| POST | `/parents/get-otp` | Kirim OTP |
+| POST | `/app/parents/submit-otp` | Verifikasi OTP → token |
+| POST | `/app/parents/refresh-token` | Perpanjang sesi |
+| POST | `/app/parents/logout` | Logout |
+| GET | `/parents/profile/info` | Profil + daftar anak |
+| GET | `/parents/v2/activity/list` | Feed aktivitas anak |
+| GET | `/parents/dropdown/activity/type/list` | Jenis aktivitas untuk filter |
+
+Header yang dikirim ke API: `fleedu-app-version: 1.38.2`, `fleedu-app-os: android`, `x-bundle-id: com.pahlawan.anak`, `Authorization: Bearer <access_token>`.
+
+## Struktur
+
+```
+src/
+  lib/server/fleedu.ts    # client API + refresh token + pemetaan error
+  lib/server/session.ts   # sesi SQLite + cookie HttpOnly
+  lib/server/normalize.ts # normalisasi respons API -> tipe UI
+  lib/server/json.ts      # helper parsing JSON unknown
+  lib/guards.ts           # guard respons internal
+  lib/components/         # Avatar, ActivityCard, Icon, Sheet, VideoPlayer
+  routes/
+    login/                # halaman login (HP + OTP)
+    +page.server.ts       # load profil + feed awal
+    +page.svelte          # dashboard + filter + infinite scroll
+    api/                  # proxy + endpoint sesi
+scripts/mock-api.ts      # mock API untuk development
+```
+
+Sesi disimpan di **SQLite** (`data/sessions.sqlite`, bisa diubah lewat `SESSION_DB_PATH`). Token tetap tidak pernah menyentuh browser: cookie hanya berisi ID sesi `HttpOnly`. Restart server tidak menghapus sesi; hapus file database untuk reset total.
+
+## Konfigurasi
+
+Salin `.env.example` menjadi `.env` bila perlu:
+
+```
+FLEEDU_BASE_URL=https://api.fleedu.com
+PORT=3000
+SESSION_DB_PATH=data/sessions.sqlite
+```
+
+`FLEEDU_BASE_URL` bisa diarahkan ke mock server untuk testing tanpa memanggil API asli.
+
+## Catatan dan batasan
+
+- **Bukan aplikasi resmi Fleedu.** Hanya untuk eksperimen pribadi.
+- OTP dikirim oleh server Fleedu ke nomor yang terdaftar. Jangan mencoba nomor acak.
+- `device_token` dikirim kosong karena web tidak punya Firebase Cloud Messaging. Bila server menolak, perlu penyesuaian di `submitOtp`.
+- Waktu aktivitas ditampilkan dalam **WIB (Asia/Jakarta)**.
+- Cakupan sengaja dibatasi sampai daftar aktivitas: belum ada detail aktivitas, komentar, chat, atau halaman lain.
+- Respons API dinormalisasi defensif karena bentuk JSON tidak terdokumentasi; beberapa field (mis. jumlah komentar) hanya tampil bila dikirim server.
+- Sebelum dipakai dengan akun nyata, baca [SECURITY.md](SECURITY.md).
