@@ -24,21 +24,21 @@ Buka `http://localhost:3000`.
 
 ## Docker
 
-Image GHCR: `ghcr.io/luqman-v1/fleedu-web-unofficial` (`linux/amd64`). Tag yang tersedia: `latest`, `0.1.0`, `0.1`, `0`, dan `sha-<commit>`.
+Image GHCR: `ghcr.io/luqman-v1/fleedu-web-unofficial` (`linux/amd64` dan `linux/arm64`). Tag yang tersedia: `latest`, `0.1.1`, `0.1`, `0`, dan `sha-<commit>`.
 
 ### Pakai image GHCR
 
 ```bash
-docker pull ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.0
+docker pull ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.1
 
 docker run -d --name fleedu-web --restart unless-stopped \
   -p 3000:3000 \
   -v fleedu-data:/data \
   -e FLEEDU_BASE_URL=https://api.fleedu.com \
-  ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.0
+  ghcr.io/luqman-v1/fleedu-web-unofficial:0.1.1
 ```
 
-Buka `http://localhost:3000`. Ganti tag `0.1.0` dengan `latest` bila ingin versi terbaru.
+Buka `http://localhost:3000`. Ganti tag `0.1.1` dengan `latest` bila ingin versi terbaru. Tag `0.1.0` lama hanya tersedia untuk amd64.
 
 ### Variabel
 
@@ -91,9 +91,9 @@ docker run --rm -p 3000:3000 -v fleedu-data:/data \
   fleedu-web:local
 ```
 
-Workflow `.github/workflows/docker.yml` membangun dan mendorong image setiap tag `v*` baru. Tag `v0.1.0` menghasilkan `0.1.0`, `0.1`, `0`, `latest`, dan `sha-<commit>`. Menjalankan workflow manual hanya menghasilkan tag `sha-<commit>`.
+Workflow `.github/workflows/docker.yml` membangun image setiap tag `v*` baru dengan dua job native: `linux/amd64` di `ubuntu-latest` dan `linux/arm64` di `ubuntu-24.04-arm`. Keduanya didorong by digest lalu digabung menjadi satu manifest. Tag `v0.1.1` menghasilkan `0.1.1`, `0.1`, `0`, `latest`, dan `sha-<commit>`. Menjalankan workflow manual hanya menghasilkan tag `sha-<commit>`.
 
-Image hanya `linux/amd64`. Untuk arm64, tambahkan runner ARM native seperti `ubuntu-24.04-arm`; jangan memakai QEMU karena build menjadi jauh lebih lambat.
+Untuk ARM64, gunakan `0.1.1` atau `latest`. Jangan memakai QEMU untuk build rutin; runner ARM native jauh lebih cepat.
 
 Untuk deployment nyata, taruh di belakang reverse proxy HTTPS dan baca [SECURITY.md](SECURITY.md).
 
