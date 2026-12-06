@@ -10,6 +10,14 @@ const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 const MAX_AGE_MS = MAX_AGE_SECONDS * 1000;
 const DB_PATH = env.SESSION_DB_PATH || 'data/sessions.sqlite';
 const TOUCH_INTERVAL_MS = 60_000;
+/**
+ * Atribut `Secure` hanya diterima browser bila cookie datang lewat HTTPS.
+ * SvelteKit memakai default `secure: true` untuk semua host selain localhost,
+ * sehingga cookie ditolak saat aplikasi diakses lewat HTTP biasa, misalnya
+ * melalui IP LAN. Flag ini tetap aman secara bawaan dan hanya dilepas bila
+ * operator menyetel `COOKIE_SECURE=false` secara eksplisit.
+ */
+const COOKIE_SECURE = env.COOKIE_SECURE !== 'false';
 
 export type Session = {
 	id: string;
@@ -133,10 +141,11 @@ export function setSessionCookie(cookies: Cookies, session: Session) {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
+		secure: COOKIE_SECURE,
 		maxAge: MAX_AGE_SECONDS
 	});
 }
 
 export function clearSessionCookie(cookies: Cookies) {
-	cookies.delete(SESSION_COOKIE, { path: '/' });
+	cookies.delete(SESSION_COOKIE, { path: '/', secure: COOKIE_SECURE });
 }
