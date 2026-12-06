@@ -32,7 +32,7 @@ docker run --rm -p 3000:3000 -v fleedu-data:/data \
   -e FLEEDU_BASE_URL=https://api.fleedu.com fleedu-web
 ```
 
-Image GHCR dibuat oleh workflow `.github/workflows/docker.yml` setiap tag `v*` baru:
+Image GHCR `linux/amd64` dibuat oleh workflow `.github/workflows/docker.yml` setiap tag `v*` baru:
 
 ```bash
 docker pull ghcr.io/luqman-v1/fleedu-web-unofficial:latest
