@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types';
 import { ApiError, submitOtp } from '$lib/server/fleedu';
 import { errorResponse } from '$lib/server/http';
 import { isRecord } from '$lib/server/json';
-import { createSession, setSessionCookie } from '$lib/server/session';
+import { createSession, sessionCookieSecure, setSessionCookie } from '$lib/server/session';
 import { normalizePhone } from '$lib/phone';
 
 function readOtp(value: unknown): string {
@@ -38,7 +38,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	try {
 		const tokens = await submitOtp(phone, otp);
 		const session = createSession(tokens);
-		setSessionCookie(cookies, session);
+		setSessionCookie(cookies, session, sessionCookieSecure(request));
 		return json({ ok: true });
 	} catch (error) {
 		return errorResponse(error);

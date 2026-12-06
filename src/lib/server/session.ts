@@ -14,10 +14,14 @@ const TOUCH_INTERVAL_MS = 60_000;
  * Atribut `Secure` hanya diterima browser bila cookie datang lewat HTTPS.
  * SvelteKit memakai default `secure: true` untuk semua host selain localhost,
  * sehingga cookie ditolak saat aplikasi diakses lewat HTTP biasa, misalnya
- * melalui IP LAN. Flag ini tetap aman secara bawaan dan hanya dilepas bila
- * operator menyetel `COOKIE_SECURE=false` secara eksplisit.
+ * melalui IP LAN. Flag ini dapat diatur operator:
+ *
+ * - `true`  selalu memakai `Secure`, wajib bila aplikasi hanya diakses via HTTPS.
+ * - `false` tidak pernah memakai `Secure`, hanya untuk HTTP tanpa TLS.
+ * - `auto`  mengikuti skema request: `Secure` hanya bila request datang melalui
+ *   proxy HTTPS, jadi satu deployment bisa melayani HTTP LAN dan HTTPS tunnel.
  */
-const COOKIE_SECURE = env.COOKIE_SECURE !== 'false';
+const COOKIE_SECURE = (env.COOKIE_SECURE ?? 'auto').toLowerCase();
 
 export type Session = {
 	id: string;
@@ -132,20 +136,38 @@ export function destroySession(id: string | undefined) {
 	openDatabase().query(DELETE).run(id);
 }
 
+/**
+ * Menentukan apakah cookie sesi perlu atribut `Secure`.
+ *
+ * `auto` bergantung pada header proxy, bukan `request.url`, karena
+ * adapter-node menyusun URL dengan skema `https` walau lalu lintas HTTP biasa.
+ * Header proxy tidak ada pada koneksi HTTP langsung, dan itu justru Conditions
+ * yang perlu dikenali.
+ */
+export function sessionCookieSecure(request: Request): boolean {
+	if (COOKIE_SECURE === 'true') return true;
+	if (COOKIE_SECURE === 'false') return false;
+
+	const forwarded = request.headers.get('x-forwarded-proto');
+	if (forwarded) return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+
+	return request.url.startsWith('https:');
+}
+
 export function sessionFromCookies(cookies: Cookies): Session | null {
 	return findSession(cookies.get(SESSION_COOKIE));
 }
 
-export function setSessionCookie(cookies: Cookies, session: Session) {
+export function setSessionCookie(cookies: Cookies, session: Session, secure: boolean) {
 	cookies.set(SESSION_COOKIE, session.id, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
-		secure: COOKIE_SECURE,
+		secure,
 		maxAge: MAX_AGE_SECONDS
 	});
 }
 
-export function clearSessionCookie(cookies: Cookies) {
-	cookies.delete(SESSION_COOKIE, { path: '/', secure: COOKIE_SECURE });
+export function clearSessionCookie(cookies: Cookies, secure: boolean) {
+	cookies.delete(SESSION_COOKIE, { path: '/', secure });
 }

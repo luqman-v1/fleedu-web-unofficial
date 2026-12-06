@@ -47,11 +47,11 @@ Buka `http://localhost:3000`. Ganti tag `0.1.1` dengan `latest` bila ingin versi
 | `FLEEDU_BASE_URL` | `https://api.fleedu.com` | Base URL API Fleedu |
 | `PORT` | `3000` | Port aplikasi di dalam container |
 | `SESSION_DB_PATH` | `/data/sessions.sqlite` | Lokasi SQLite sesi |
-| `COOKIE_SECURE` | `true` | Atribut `Secure` pada cookie sesi. Setel `false` hanya bila diakses lewat HTTP biasa, bukan HTTPS |
+| `COOKIE_SECURE` | `auto` | Atribut `Secure` pada cookie sesi. `auto` memakai `Secure` hanya bila request lewat HTTPS |
 
 Volume `/data` menyimpan sesi. Menghapus volume `fleedu-data` akan menghapus semua sesi dan memaksa login ulang.
 
-Kalau aplikasi diakses lewat HTTP biasa, misalnya melalui IP LAN tanpa reverse proxy HTTPS, tambahkan `COOKIE_SECURE=false`. Tanpa itu, browser menolak cookie sesi karena atribut `Secure`, dan halaman selalu kembali ke halaman login.
+Kalau aplikasi diakses lewat HTTP biasa, misalnya melalui IP LAN tanpa reverse proxy HTTPS, browser menolak cookie sesi yang punya atribut `Secure`, dan halaman selalu kembali ke halaman login. Nilai `auto` sudah menangani ini: `Secure` dipakai hanya bila request datang melalui proxy HTTPS. Setel `COOKIE_SECURE=false` bila seluruh akses memang tanpa TLS, atau `true` bila aplikasi hanya boleh diakses via HTTPS.
 
 ### Docker Compose
 

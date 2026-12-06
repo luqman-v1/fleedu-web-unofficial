@@ -9,10 +9,11 @@ import {
 import {
 	clearSessionCookie,
 	destroySession,
+	sessionCookieSecure,
 	sessionFromCookies
 } from '$lib/server/session';
 
-export const load: PageServerLoad = async ({ cookies }) => {
+export const load: PageServerLoad = async ({ cookies, request }) => {
 	const session = sessionFromCookies(cookies);
 	if (!session) throw redirect(303, '/login');
 
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	} catch (error) {
 		if (error instanceof AuthError) {
 			destroySession(session.id);
-			clearSessionCookie(cookies);
+			clearSessionCookie(cookies, sessionCookieSecure(request));
 			throw redirect(303, '/login');
 		}
 		throw error;
